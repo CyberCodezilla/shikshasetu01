@@ -1,0 +1,142 @@
+{
+  "info": {
+    "name": "Shiksha-Setu Sample Data Template",
+    "version": "1.0.0",
+    "description": "Use this template to create your own custom data for Shiksha-Setu",
+    "instructions": "Fill in the arrays below with your own data, then upload this JSON file via the Data Settings"
+  },
+  "states": [
+    {
+      "name": "State Name",
+      "districts": ["District 1", "District 2", "District 3"]
+    }
+  ],
+  "schools": [
+    {
+      "id": "sch-1",
+      "name": "School Name",
+      "state": "State Name",
+      "district": "District Name",
+      "region_type": "Urban",
+      "total_teachers": 30,
+      "infrastructure_level": "High",
+      "principal_name": "Principal Name",
+      "principal_email": "principal@school.edu",
+      "grade_range": "1-12",
+      "created_at": "2024-01-01T00:00:00Z"
+    }
+  ],
+  "teachers": [
+    {
+      "id": "tch-1",
+      "name": "Teacher Name",
+      "email": "teacher@school.edu",
+      "school_id": "sch-1",
+      "school_name": "School Name",
+      "subjects": ["Subject 1", "Subject 2"],
+      "grade_level": "6-8",
+      "experience_years": 5,
+      "preferred_language": "Hindi",
+      "created_at": "2024-01-01T00:00:00Z"
+    }
+  ],
+  "clusters": [
+    {
+      "id": "cls-1",
+      "name": "Cluster Name",
+      "geographic_type": "Urban",
+      "primary_language": "Hindi",
+      "infrastructure_level": "High",
+      "total_teachers": 30,
+      "specific_challenges": "List challenges here",
+      "additional_notes": "Additional notes",
+      "is_pinned": false,
+      "created_at": "2024-01-01T00:00:00Z",
+      "updated_at": "2024-01-01T00:00:00Z"
+    }
+  ],
+  "manuals": [
+    {
+      "id": "man-1",
+      "title": "01_SQL_Introduction",
+      "file_path": "/manuals/01_SQL_Introduction.pdf",
+      "file_size": 2457600,
+      "status": "indexed",
+      "indexed_at": "2024-01-01T00:00:00Z",
+      "total_pages": 24,
+      "language": "english",
+      "topics": ["SQL", "Database Management", "DBMS"],
+      "is_pinned": false,
+      "created_at": "2024-01-01T00:00:00Z",
+      "updated_at": "2024-01-01T00:00:00Z"
+    }
+  ],
+  "modules": [
+    {
+      "id": "mod-1",
+      "title": "Module Title",
+      "cluster_id": "cls-1",
+      "cluster_name": "Cluster Name",
+      "manual_id": "man-1",
+      "manual_title": "Manual Title",
+      "content": "Module content goes here...",
+      "language": "hindi",
+      "status": "approved",
+      "created_at": "2024-01-01T00:00:00Z",
+      "approved_at": "2024-01-01T00:00:00Z",
+      "duration_minutes": 45
+    }
+  ],
+  "adminOverview": {
+    "total_schools": 1,
+    "total_teachers": 1,
+    "total_clusters": 1,
+    "total_manuals": 1,
+    "total_modules": 1,
+    "modules_pending_review": 0,
+    "modules_approved": 1,
+    "recent_activity": [
+      {
+        "id": "act-1",
+        "type": "school_added",
+        "description": "Activity description",
+        "timestamp": "2024-01-01T00:00:00Z"
+      }
+    ],
+    "completion_rate": 75,
+    "engagement_score": 85
+  },
+  "principalStats": {
+    "total_teachers": 30,
+    "active_clusters": 1,
+    "modules_completed": 20,
+    "modules_in_progress": 10,
+    "avg_completion_rate": 75,
+    "recent_completions": [
+      {
+        "teacher_name": "Teacher Name",
+        "module_title": "Module Title",
+        "completed_at": "2024-01-01T00:00:00Z"
+      }
+    ]
+  },
+  "users": [
+    {
+      "id": "user-1",
+      "email": "admin@example.com",
+      "password": "admin123",
+      "name": "Admin User",
+      "role": "admin",
+      "created_at": "2024-01-01T00:00:00Z"
+    },
+    {
+      "id": "user-2",
+      "email": "principal@school.edu",
+      "password": "principal123",
+      "name": "Principal Name",
+      "role": "principal",
+      "school_id": "sch-1",
+      "created_at": "2024-01-01T00:00:00Z"
+    }
+  ]
+}

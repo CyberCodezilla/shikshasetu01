@@ -1,0 +1,350 @@
+/**
+ * Shiksha-Setu API Service Layer
+ * Centralized API communication with Axios and error handling
+ * Supports both real backend and sample data mode
+ * 
+ * API CONTRACTS (DO NOT MODIFY):
+ * - /api/clusters/          - GET, POST
+ * - /api/clusters/{id}      - GET, PUT, DELETE
+ * - /api/manuals/           - GET
+ * - /api/manuals/upload     - POST (multipart/form-data)
+ * - /api/manuals/{id}       - GET, DELETE
+ * - /api/manuals/{id}/index - POST
+ * - /api/modules/           - GET (with query params: cluster_id, manual_id)
+ * - /api/modules/generate   - POST
+ * - /api/modules/{id}       - GET, DELETE
+ * - /api/modules/{id}/approve - PATCH
+ * - /api/modules/{id}/feedback - POST
+ * - /api/translation/translate - POST
+ * - /api/translation/translate/batch - POST
+ */
+
+import axios from 'axios';
+import mockApi from './mockApi';
+
+// Check if we should use sample data
+const useSampleData = () => {
+  const saved = localStorage.getItem('useSampleData');
+  return saved ? JSON.parse(saved) : false;
+};
+
+const API_BASE_URL = 'http://localhost:8000';
+
+// Create axios instance with default config
+const apiClient = axios.create({
+  baseURL: API_BASE_URL,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+  timeout: 60000, // 60 seconds for AI generation
+});
+
+// Request interceptor to add auth token
+apiClient.interceptors.request.use(
+  (config) => {
+    const token = localStorage.getItem('token');
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+    return config;
+  },
+  (error) => Promise.reject(error)
+);
+
+// Response interceptor for error handling
+apiClient.interceptors.response.use(
+  (response) => response.data,
+  (error) => {
+    if (error.response?.status === 401) {
+      // Token expired or invalid
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      window.location.href = '/login';
+    }
+    const message = error.response?.data?.detail || 
+                    error.message || 
+                    'An unexpected error occurred';
+    console.error(`API Error:`, message);
+    return Promise.reject(new Error(message));
+  }
+);
+
+// ================== HEALTH ==================
+export const checkHealth = () => apiClient.get('/health');
+
+// ================== AUTHENTICATION ==================
+export const auth = {
+  login: (credentials) => useSampleData() ? mockApi.auth.login(credentials) : apiClient.post('/api/auth/login', credentials),
+  logout: () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    return useSampleData() ? mockApi.auth.logout() : apiClient.post('/api/auth/logout');
+  },
+  getCurrentUser: () => useSampleData() ? mockApi.auth.getCurrentUser() : apiClient.get('/api/auth/me'),
+  getDashboardStats: () => useSampleData() ? mockApi.auth.getDashboardStats() : apiClient.get('/api/auth/dashboard/stats'),
+};
+
+// ================== ADMIN (Government Officials) ==================
+export const admin = {
+  getOverview: () => useSampleData() ? mockApi.admin.getOverview() : apiClient.get('/api/admin/overview'),
+  listSchools: (skip = 0, limit = 50) => useSampleData() ? mockApi.admin.listSchools(skip, limit) : apiClient.get(`/api/admin/schools?skip=${skip}&limit=${limit}`),
+  listTeachers: (skip = 0, limit = 50, schoolId = null) => {
+    if (useSampleData()) return mockApi.admin.listTeachers(skip, limit, schoolId);
+    const url = schoolId 
+      ? `/api/admin/teachers?skip=${skip}&limit=${limit}&school_id=${schoolId}`
+      : `/api/admin/teachers?skip=${skip}&limit=${limit}`;
+    return apiClient.get(url);
+  },
+  getSchoolDetails: (schoolId) => useSampleData() ? mockApi.admin.getSchoolDetails(schoolId) : apiClient.get(`/api/admin/schools/${schoolId}`),
+  getDistrictsByState: (state) => useSampleData() ? mockApi.admin.getDistrictsByState(state) : apiClient.get(`/api/admin/geographic/districts/${encodeURIComponent(state)}`),
+  getSchoolsByDistrict: (state, district) => useSampleData() ? mockApi.admin.getSchoolsByDistrict(state, district) : apiClient.get(`/api/admin/geographic/schools/${encodeURIComponent(state)}/${encodeURIComponent(district)}`),
+  getSchoolStats: (schoolId) => useSampleData() ? mockApi.admin.getSchoolStats(schoolId) : apiClient.get(`/api/admin/school/${schoolId}/stats`),
+};
+
+// ================== SCHOOLS (Principals/Administrators) ==================
+export const schools = {
+  getDashboard: () => apiClient.get('/api/schools/dashboard'),
+  listTeachers: (skip = 0, limit = 50) => apiClient.get(`/api/schools/teachers?skip=${skip}&limit=${limit}`),
+  getTeacherDetails: (teacherId) => apiClient.get(`/api/schools/teachers/${teacherId}`),
+  listClusters: (skip = 0, limit = 50, teacherId = null) => {
+    const url = teacherId
+      ? `/api/schools/clusters?skip=${skip}&limit=${limit}&teacher_id=${teacherId}`
+      : `/api/schools/clusters?skip=${skip}&limit=${limit}`;
+    return apiClient.get(url);
+  },
+  listModules: (skip = 0, limit = 50, teacherId = null, approved = null) => {
+    let url = `/api/schools/modules?skip=${skip}&limit=${limit}`;
+    if (teacherId) url += `&teacher_id=${teacherId}`;
+    if (approved !== null) url += `&approved=${approved}`;
+    return apiClient.get(url);
+  },
+};
+
+// ================== CLUSTERS ==================
+export const getClusters = (params) => useSampleData() ? mockApi.clusters.getAll(params) : apiClient.get('/api/clusters/');
+
+export const getCluster = (id) => useSampleData() ? mockApi.clusters.getById(id) : apiClient.get(`/api/clusters/${id}`);
+
+export const createCluster = (clusterData) => {
+  if (useSampleData()) return mockApi.clusters.create(clusterData);
+  
+  const payload = {
+    name: clusterData.name,
+    region_type: clusterData.geographic_type || clusterData.region_type,
+    language: clusterData.primary_language || clusterData.language,
+    infrastructure_constraints: clusterData.infrastructure_level || clusterData.infrastructure_constraints || null,
+    key_issues: clusterData.specific_challenges || clusterData.key_issues || null,
+    grade_range: clusterData.additional_notes || clusterData.grade_range || null,
+  };
+  return apiClient.post('/api/clusters/', payload);
+};
+
+export const updateCluster = (id, clusterData) => {
+  if (useSampleData()) return mockApi.clusters.update(id, clusterData);
+  
+  const payload = {
+    name: clusterData.name,
+    region_type: clusterData.geographic_type || clusterData.region_type,
+    language: clusterData.primary_language || clusterData.language,
+    infrastructure_constraints: clusterData.infrastructure_level || clusterData.infrastructure_constraints || null,
+    key_issues: clusterData.specific_challenges || clusterData.key_issues || null,
+    grade_range: clusterData.additional_notes || clusterData.grade_range || null,
+  };
+  return apiClient.put(`/api/clusters/${id}`, payload);
+};
+
+export const deleteCluster = (id) => useSampleData() ? mockApi.clusters.delete(id) : apiClient.delete(`/api/clusters/${id}`);
+
+export const toggleClusterPin = (id) => useSampleData() ? mockApi.clusters.togglePin(id) : apiClient.patch(`/api/clusters/${id}/pin`);
+
+// ================== MANUALS ==================
+export const getManuals = () => useSampleData() ? mockApi.manuals.getAll() : apiClient.get('/api/manuals/');
+
+export const getManual = (id) => useSampleData() ? mockApi.manuals.getById(id) : apiClient.get(`/api/manuals/${id}`);
+
+export const uploadManual = async (title, file) => {
+  if (useSampleData()) {
+    const formData = new FormData();
+    formData.append('title', title);
+    formData.append('file', file);
+    return mockApi.manuals.upload(formData);
+  }
+  
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const response = await axios.post(
+    `${API_BASE_URL}/api/manuals/upload?title=${encodeURIComponent(title)}`,
+    formData,
+    {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 120000, // 2 minutes for large files
+    }
+  );
+  return response.data;
+};
+
+export const indexManual = (id) => useSampleData() ? mockApi.manuals.index(id) : apiClient.post(`/api/manuals/${id}/index`);
+
+export const deleteManual = (id) => useSampleData() ? mockApi.manuals.delete(id) : apiClient.delete(`/api/manuals/${id}`);
+
+export const toggleManualPin = (id) => useSampleData() ? mockApi.manuals.togglePin(id) : apiClient.patch(`/api/manuals/${id}/pin`);
+
+// ================== MODULES ==================
+export const getModules = (filters = {}) => {
+  if (useSampleData()) return mockApi.modules.getAll(filters.cluster_id, filters.manual_id);
+  
+  const params = new URLSearchParams();
+  if (filters.cluster_id) params.append('cluster_id', filters.cluster_id);
+  if (filters.manual_id) params.append('manual_id', filters.manual_id);
+  
+  const queryString = params.toString();
+  return apiClient.get(`/api/modules/${queryString ? `?${queryString}` : ''}`);
+};
+
+export const getModule = (id) => useSampleData() ? mockApi.modules.getById(id) : apiClient.get(`/api/modules/${id}`);
+
+export const getSupportedLanguages = () => apiClient.get('/api/modules/languages');
+
+export const generateModule = (data) => {
+  if (useSampleData()) return mockApi.modules.generate(data);
+  
+  const payload = {
+    manual_id: parseInt(data.manual_id),
+    cluster_id: parseInt(data.cluster_id),
+    topic: data.topic,
+    target_language: data.target_language || null,
+  };
+  return apiClient.post('/api/modules/generate', payload);
+};
+
+export const approveModule = (id) => useSampleData() ? mockApi.modules.approve(id) : apiClient.patch(`/api/modules/${id}/approve`);
+
+export const deleteModule = (id) => useSampleData() ? mockApi.modules.delete(id) : apiClient.delete(`/api/modules/${id}`);
+
+export const submitFeedback = (moduleId, rating, comment = null) => {
+  if (useSampleData()) return mockApi.modules.addFeedback(moduleId, { rating, comment });
+  return apiClient.post(`/api/modules/${moduleId}/feedback`, { rating, comment });
+};
+
+// ================== EXPORTS ==================
+export const exportModulePDF = (moduleId) => {
+  return apiClient.post(`/api/exports/module-pdf?module_id=${moduleId}`);
+};
+
+export const downloadPDF = (pdfId) => {
+  return apiClient.get(`/api/exports/download/${pdfId}`, {
+    responseType: 'blob'
+  });
+};
+
+// ================== TRANSLATION ==================
+export const translate = (text, targetLanguage, sourceLanguage = 'english') => {
+  if (useSampleData()) return mockApi.translation.translate({ text, target_language: targetLanguage, source_language: sourceLanguage });
+  
+  return apiClient.post('/api/translation/translate', {
+    text,
+    target_language: targetLanguage,
+    source_language: sourceLanguage,
+  });
+};
+
+export const batchTranslate = (texts, targetLanguage, sourceLanguage = 'english') => {
+  if (useSampleData()) return mockApi.translation.translateBatch({ texts, target_language: targetLanguage, source_language: sourceLanguage });
+  
+  return apiClient.post('/api/translation/translate/batch', {
+    texts,
+    target_language: targetLanguage,
+    source_language: sourceLanguage,
+  });
+};
+
+// ================== DASHBOARD STATS ==================
+export const getDashboardStats = async () => {
+  const [clusters, manuals, modules] = await Promise.all([
+    getClusters(),
+    getManuals(),
+    getModules(),
+  ]);
+  
+  return {
+    totalClusters: clusters.length,
+    totalManuals: manuals.length,
+    indexedManuals: manuals.filter(m => m.indexed).length,
+    totalModules: modules.length,
+    approvedModules: modules.filter(m => m.approved).length,
+  };
+};
+
+// ================== DECISION INTELLIGENCE ==================
+export const analyzeCluster = (clusterId) => apiClient.get(`/api/intelligence/analyze/cluster/${clusterId}`);
+export const analyzeAllClusters = () => apiClient.get('/api/intelligence/analyze/all');
+export const getMacroInsights = () => apiClient.get('/api/intelligence/insights/macro');
+export const getRecommendations = (params = {}) => {
+  const query = new URLSearchParams(params).toString();
+  return apiClient.get(`/api/intelligence/recommendations${query ? `?${query}` : ''}`);
+};
+export const updateRecommendationStatus = (id, status) => 
+  apiClient.patch(`/api/intelligence/recommendations/${id}/status?status=${status}`);
+export const deleteRecommendation = (id) => apiClient.delete(`/api/intelligence/recommendations/${id}`);
+
+// ================== COMPETENCY ANALYSIS ==================
+export const getCompetencyAnalysis = () => apiClient.get('/api/competencies/analysis');
+export const getTeacherCompetencyAnalysis = (userId) => apiClient.get(`/api/competencies/analysis/${userId}`);
+export const startModule = (moduleId) => apiClient.post(`/api/competencies/modules/${moduleId}/start`);
+export const completeModule = (moduleId, data) => apiClient.post(`/api/competencies/modules/${moduleId}/complete`, data);
+export const getPersonalizedRecommendations = (limit = 10) => 
+  apiClient.get(`/api/competencies/recommendations?limit=${limit}`);
+export const getCompetencyLeaderboard = (competencyArea = null, limit = 10) => {
+  const params = new URLSearchParams({ limit });
+  if (competencyArea) params.append('competency_area', competencyArea);
+  return apiClient.get(`/api/competencies/leaderboard?${params.toString()}`);
+};
+export const getCompetencyProgress = () => apiClient.get('/api/competencies/progress');
+export const getCompetencyAreas = () => apiClient.get('/api/competencies/areas');
+export const getModuleCompletions = (statusFilter = null) => {
+  const params = statusFilter ? `?status_filter=${statusFilter}` : '';
+  return apiClient.get(`/api/competencies/completions${params}`);
+};
+
+// ================== EXPORTS ==================
+// Default export for backward compatibility
+const api = {
+  checkHealth,
+  auth,
+  admin,
+  schools,
+  createCluster,
+  getClusters,
+  getCluster,
+  updateCluster,
+  deleteCluster,
+  toggleClusterPin,
+  getManuals,
+  getManual,
+  uploadManual,
+  indexManual,
+  deleteManual,
+  toggleManualPin,
+  getModules,
+  getModule,
+  generateModule,
+  approveModule,
+  deleteModule,
+  submitFeedback,
+  translate,
+  batchTranslate,
+  exportModulePDF,
+  downloadPDF,
+  getDashboardStats,
+  // Decision Intelligence
+  analyzeCluster,
+  analyzeAllClusters,
+  getMacroInsights,
+  getRecommendations,
+  updateRecommendationStatus,
+  deleteRecommendation,
+};
+
+export default api;
+
